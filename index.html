@@ -26,7 +26,7 @@ input,select{width:100%;padding:10px;border:1px solid #bbb;border-radius:6px;fon
 .pay{display:flex;gap:6px;margin-top:6px}.pay input{flex:1}
 .x{background:none;border:0;color:#999;font-size:13px;float:right}
 .inc{background:#fff4f1;border:1px dashed #e8340c;border-radius:8px;padding:10px;margin-top:10px;font-size:14px}.inc b{font-size:18px;color:#e8340c}
-.tip{background:#fff8e1;border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px}
+.sum{background:#fff4f1;border:1px dashed #e8340c;border-radius:8px;padding:10px;margin-top:10px;font-size:14px}.sum div{display:flex;justify-content:space-between;padding:2px 0}.sum .t{font-size:18px;color:#e8340c;font-weight:bold;border-top:1px solid #e8340c55;margin-top:4px;padding-top:6px}.chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}.chk input{width:22px;height:22px}.tip{background:#fff8e1;border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px}
 #lock{position:fixed;inset:0;background:#3a3a3a;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#fff;z-index:9}
 #lock input{width:200px;text-align:center;font-size:22px}
 .empty{color:#888;font-size:14px;padding:6px 0}
@@ -36,73 +36,91 @@ input,select{width:100%;padding:10px;border:1px solid #bbb;border-radius:6px;fon
 <main id="v"></main>
 <nav><button data-t="home">Home</button><button data-t="trips">Trips</button><button data-t="pays">Payments</button><button data-t="setup">Setup</button></nav>
 <script>
-var db={trips:[],pays:[],drivers:[],trucks:[],routes:[],comms:[]},pin='',tab='home',$=function(s){return document.querySelector(s)};
-function load(){try{var d=JSON.parse(localStorage.getItem('hhT')||'null');if(d&&d.trips){for(var k in db)if(d[k])db[k]=d[k]}}catch(e){}try{pin=localStorage.getItem('hhTpin')||''}catch(e){}}
+var db={trips:[],pays:[],drivers:[],trucks:[],routes:[],comms:[],custs:[],set:{fuel:0,cons:0,vat:17.5,inv:0}},pin='',tab='home',showForm=false,$=function(s){return document.querySelector(s)};
+function load(){try{var d=JSON.parse(localStorage.getItem('hhT')||'null');if(d&&d.trips){for(var k in db){if(k==='set'){if(d.set)db.set=Object.assign(db.set,d.set)}else if(d[k])db[k]=d[k]}}}catch(e){}try{pin=localStorage.getItem('hhTpin')||''}catch(e){}}
 function save(){try{localStorage.setItem('hhT',JSON.stringify(db))}catch(e){alert('Could not save on this browser. Use Export to back up.')}}
 function mk(n){return 'MK '+Math.round(n).toLocaleString('en-US')}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function paid(id){return db.pays.filter(function(p){return p.t===id}).reduce(function(a,p){return a+p.a},0)}
 function bal(t){return t.inc-paid(t.id)}
+function sb(t){return t.sub!=null?t.sub:t.inc}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function find(l,id){return l.filter(function(x){return x.id===id})[0]}
 function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
 function fd(s){var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function val(id){return $('#'+id).value.trim()}
+function num(id){return parseFloat(val(id))||0}
 function opts(l,f){return '<option value="">Select...</option>'+l.map(function(x){return '<option value="'+x.id+'">'+esc(f(x))+'</option>'}).join('')}
 function home(){
- var inc=0,cost=0,col=0;db.trips.forEach(function(t){inc+=t.inc;cost+=t.cost});db.pays.forEach(function(p){col+=p.a});
+ var inc=0,sub=0,cost=0,fuel=0,col=0;db.trips.forEach(function(t){inc+=t.inc;sub+=sb(t);cost+=t.cost;fuel+=t.fuel||0});db.pays.forEach(function(p){col+=p.a});
  var owed={};db.trips.forEach(function(t){var b=bal(t);if(b>0)owed[t.cust]=(owed[t.cust]||0)+b});
  var names=Object.keys(owed).sort(function(a,b){return owed[b]-owed[a]});
- return '<div class="grid"><div class="stat"><small>Trips</small><b>'+db.trips.length+'</b></div><div class="stat"><small>Total income</small><b>'+mk(inc)+'</b></div><div class="stat"><small>Collected</small><b class="ok">'+mk(col)+'</b></div><div class="stat"><small>Customers owe you</small><b class="owe">'+mk(inc-col)+'</b></div></div>'+
- '<div class="card" style="margin-top:12px"><small style="color:#666">Income minus trip costs</small><b style="display:block;font-size:18px">'+mk(inc-cost)+'</b></div>'+
+ return '<div class="grid"><div class="stat"><small>Trips</small><b>'+db.trips.length+'</b></div><div class="stat"><small>Total billed (incl. VAT)</small><b>'+mk(inc)+'</b></div><div class="stat"><small>Collected</small><b class="ok">'+mk(col)+'</b></div><div class="stat"><small>Customers owe you</small><b class="owe">'+mk(inc-col)+'</b></div></div>'+
+ '<div class="card" style="margin-top:12px"><small style="color:#666">Profit (before VAT, after trip costs)</small><b style="display:block;font-size:18px">'+mk(sub-cost)+'</b><small style="color:#666">Fuel spent: '+mk(fuel)+' | VAT charged: '+mk(inc-sub)+'</small></div>'+
  '<div class="card"><h3>Who owes you</h3>'+(names.length?names.map(function(n){return '<div class="item">'+esc(n)+'<b class="owe" style="float:right">'+mk(owed[n])+'</b></div>'}).join(''):'<div class="empty">Nobody owes you. Add trips to get started.</div>')+'</div>'+
  '<div class="card"><h3>Backup &amp; security</h3><p class="empty">Your records are stored only on this phone/browser. Export a backup often.</p><div class="row2"><button class="btn g sm" data-a="exp">Export backup</button><button class="btn g sm" data-a="imp">Import backup</button></div><input type="file" id="f" accept=".json" style="display:none"><button class="btn g sm" style="margin-top:8px;width:100%" data-a="pin">'+(pin?'Change / remove PIN':'Set a PIN lock')+'</button></div>'}
-function trips(){
- var need=!db.trucks.length||!db.drivers.length||!db.routes.length||!db.comms.length;
- var cu={};db.trips.forEach(function(t){cu[t.cust]=1});
- var h='<div class="card"><h3>Add trip</h3>'+(need?'<div class="tip">Add your drivers, trucks, routes and commodities in <b>Setup</b> first, then pick them here. <button class="btn sm" data-t="setup">Go to Setup</button></div>':'')+
- '<label>Date</label><input type="date" id="d" value="'+today()+'"><label>Customer</label><input id="c" list="cl" placeholder="Customer name"><datalist id="cl">'+Object.keys(cu).map(function(n){return '<option value="'+esc(n)+'">'}).join('')+'</datalist>'+
+function form(){
+ var need=!db.custs.length||!db.trucks.length||!db.drivers.length||!db.routes.length||!db.comms.length,s=db.set;
+ return '<div class="card"><h3>Add trip</h3>'+(need?'<div class="tip">Add your customers, drivers, trucks, routes and commodities in <b>Setup</b> first, then pick them here. <button class="btn sm" data-t="setup">Go to Setup</button></div>':'')+
+ '<div class="row2"><div><label>Date</label><input type="date" id="d" value="'+today()+'"></div><div><label>Invoice no. (optional)</label><div class="pay" style="margin:0"><input id="inv" placeholder="INV-0001"><button class="btn g sm" data-a="inv">Auto</button></div></div></div>'+
+ '<label>Customer</label><select id="c">'+opts(db.custs,function(x){return x.n})+'</select>'+
  '<div class="row2"><div><label>Truck reg</label><select id="tk">'+opts(db.trucks,function(x){return x.h+(x.tr?' / '+x.tr:'')})+'</select></div><div><label>Driver</label><select id="dr">'+opts(db.drivers,function(x){return x.n})+'</select></div></div>'+
- '<label>Route</label><select id="rt">'+opts(db.routes,function(x){return x.fr+' to '+x.to+' (MK '+x.rate.toLocaleString('en-US')+'/tonne)'})+'</select>'+
+ '<label>Route</label><select id="rt">'+opts(db.routes,function(x){return x.fr+' to '+x.to+(x.km?' ('+x.km+' km)':'')+' - MK '+x.rate.toLocaleString('en-US')+'/t'})+'</select>'+
  '<label>Commodity</label><select id="cm">'+opts(db.comms,function(x){return x.n})+'</select>'+
  '<div class="row2"><div><label>Tonnage</label><input id="tn" type="number" inputmode="decimal" step="any"></div><div><label>Price per tonne (MK)</label><input id="pp" type="number" inputmode="numeric"></div></div>'+
- '<div class="inc">Income: <b id="ic">MK 0</b></div>'+
- '<div class="row2"><div><label>Trip costs (MK)</label><input id="co" type="number" inputmode="numeric" placeholder="Allowance etc."></div><div><label>Paid now (MK)</label><input id="pn" type="number" inputmode="numeric" placeholder="0"></div></div><button class="btn" data-a="addT">Save trip</button></div>';
- h+='<div class="card"><h3>All trips</h3>';
+ '<label class="chk"><input type="checkbox" id="vt"> Add VAT ('+s.vat+'%) to the price</label>'+
+ '<div class="row2"><div><label>Fuel used (litres)</label><input id="fl" type="number" inputmode="decimal" step="any" placeholder="0"></div><div><label>Fuel price per litre (MK)</label><input id="fp" type="number" inputmode="numeric" value="'+(s.fuel||'')+'"></div></div>'+
+ '<div class="row2"><div><label>Other trip costs (MK)</label><input id="co" type="number" inputmode="numeric" placeholder="Allowance etc."></div><div><label>Paid now (MK)</label><input id="pn" type="number" inputmode="numeric" placeholder="0"></div></div>'+
+ '<div class="sum"><div><span>Price (before VAT)</span><span id="s1">MK 0</span></div><div><span>VAT</span><span id="s2">MK 0</span></div><div class="t"><span>Total to bill</span><span id="ic">MK 0</span></div><div><span>Fuel cost</span><span id="s3">MK 0</span></div><div><span>Trip profit (before VAT)</span><span id="s4">MK 0</span></div></div>'+
+ '<button class="btn" data-a="addT">Save trip</button></div>'}
+function trips(){
+ var h='<button class="btn" style="margin:0 0 12px" data-a="tf">'+(showForm?'Close form':'+ Add new trip')+'</button>'+(showForm?form():'');
  var l=db.trips.slice().sort(function(a,b){return a.d<b.d?1:-1});
- h+=l.length?l.map(function(t){var b=bal(t);return '<div class="item"><button class="x" data-a="delT" data-i="'+t.id+'">delete</button><b>'+esc(t.cust)+'</b> - '+mk(t.inc)+'<small>'+fd(t.d)+' | '+esc(t.fr)+' to '+esc(t.to)+' | '+esc(t.cg)+(t.ton?' | '+t.ton+' t @ '+mk(t.rate):'')+'</small><small>'+esc(t.tk)+' / '+esc(t.dr)+' | Costs '+mk(t.cost)+' | '+(b>0?'<span class="owe">Owes '+mk(b)+'</span>':'<span class="ok">Fully paid</span>')+'</small></div>'}).join(''):'<div class="empty">No trips yet.</div>';
+ h+='<div class="card"><h3>Recorded trips ('+l.length+')</h3>';
+ h+=l.length?l.map(function(t){var b=bal(t);return '<div class="item"><button class="x" data-a="delT" data-i="'+t.id+'">delete</button><b>'+esc(t.cust)+'</b> - '+mk(t.inc)+(t.vat?' <small style="display:inline">(incl. VAT '+mk(t.vat)+')</small>':'')+
+  '<small>'+fd(t.d)+(t.inv?' | Invoice '+esc(t.inv):'')+' | '+esc(t.fr)+' to '+esc(t.to)+'</small><small>'+esc(t.cg)+(t.ton?' | '+t.ton+' t @ '+mk(t.rate):'')+'</small><small>'+esc(t.tk)+' / '+esc(t.dr)+'</small>'+
+  '<small>'+(t.fl?'Fuel '+t.fl+' L = '+mk(t.fuel)+' | ':'')+'Total costs '+mk(t.cost)+' | Profit '+mk(sb(t)-t.cost)+'</small><small>'+(b>0?'<span class="owe">Owes '+mk(b)+'</span>':'<span class="ok">Fully paid</span>')+'</small></div>'}).join(''):'<div class="empty">No trips recorded yet. Tap "Add new trip".</div>';
  return h+'</div>'}
 function pays(){
  var o=db.trips.filter(function(t){return bal(t)>0}).sort(function(a,b){return a.d<b.d?-1:1});
- var h='<div class="card"><h3>Unpaid trips</h3>'+(o.length?o.map(function(t){return '<div class="item"><b>'+esc(t.cust)+'</b> <span class="owe" style="float:right">'+mk(bal(t))+'</span><small>'+fd(t.d)+' | '+esc(t.fr)+' to '+esc(t.to)+' | Total '+mk(t.inc)+'</small><div class="pay"><input type="number" inputmode="numeric" placeholder="Amount received" id="p'+t.id+'"><button class="btn sm" data-a="addP" data-i="'+t.id+'">Add</button></div></div>'}).join(''):'<div class="empty">No unpaid trips.</div>')+'</div>';
+ var h='<div class="card"><h3>Unpaid trips</h3>'+(o.length?o.map(function(t){return '<div class="item"><b>'+esc(t.cust)+'</b> <span class="owe" style="float:right">'+mk(bal(t))+'</span><small>'+fd(t.d)+(t.inv?' | '+esc(t.inv):'')+' | '+esc(t.fr)+' to '+esc(t.to)+' | Total '+mk(t.inc)+'</small><div class="pay"><input type="number" inputmode="numeric" placeholder="Amount received" id="p'+t.id+'"><button class="btn sm" data-a="addP" data-i="'+t.id+'">Add</button></div></div>'}).join(''):'<div class="empty">No unpaid trips.</div>')+'</div>';
  h+='<div class="card"><h3>Payments received</h3>';
  var l=db.pays.slice().sort(function(a,b){return a.d<b.d?1:-1});
  h+=l.length?l.map(function(p){var t=find(db.trips,p.t);return '<div class="item"><button class="x" data-a="delP" data-i="'+p.id+'">delete</button><b class="ok">'+mk(p.a)+'</b> from '+esc(t?t.cust:'?')+'<small>'+fd(p.d)+(t?' | trip of '+fd(t.d):'')+'</small></div>'}).join(''):'<div class="empty">No payments yet.</div>';
  return h+'</div>'}
 function lst(k,l,f){return l.length?l.map(function(x){return '<div class="item"><button class="x" data-a="delS" data-k="'+k+'" data-i="'+x.id+'">delete</button>'+f(x)+'</div>'}).join(''):'<div class="empty">None added yet.</div>'}
-function setup(){
+function setup(){var s=db.set;
  return '<div class="tip">Add your details once here. They then appear as dropdowns when you record a trip. Deleting an item here does not change old trips.</div>'+
- '<div class="card"><h3>Drivers</h3><input id="sdn" placeholder="Driver name"><div class="row2"><input id="sdp" placeholder="Phone" inputmode="tel"><input id="sdl" placeholder="Licence no."></div><button class="btn" data-a="addS" data-k="drivers">Add driver</button>'+lst('drivers',db.drivers,function(x){return '<b>'+esc(x.n)+'</b><small>'+esc(x.ph)+(x.lic?' | Licence '+esc(x.lic):'')+'</small>'})+'</div>'+
+ '<div class="card"><h3>Base rates (can be changed any time)</h3><label>Fuel price per litre (MK)</label><input id="rf" type="number" inputmode="numeric" value="'+(s.fuel||'')+'"><label>Fuel consumption (litres per 100 km)</label><input id="rc" type="number" inputmode="decimal" step="any" value="'+(s.cons||'')+'"><label>VAT rate (%)</label><input id="rv" type="number" inputmode="decimal" step="any" value="'+s.vat+'"><button class="btn" data-a="saveR">Save rates</button><p class="empty">On a trip, litres fill in automatically from the route km and consumption. You can still change litres and fuel price on each trip.</p></div>'+
+ '<div class="card"><h3>Customers</h3><input id="scu" placeholder="Customer name"><input id="scp" placeholder="Phone (optional)" inputmode="tel" style="margin-top:8px"><button class="btn" data-a="addS" data-k="custs">Add customer</button>'+lst('custs',db.custs,function(x){return '<b>'+esc(x.n)+'</b>'+(x.ph?'<small>'+esc(x.ph)+'</small>':'')})+'</div>'+
+ '<div class="card"><h3>Drivers</h3><input id="sdn" placeholder="Driver name"><div class="row2" style="margin-top:8px"><input id="sdp" placeholder="Phone" inputmode="tel"><input id="sdl" placeholder="Licence no."></div><button class="btn" data-a="addS" data-k="drivers">Add driver</button>'+lst('drivers',db.drivers,function(x){return '<b>'+esc(x.n)+'</b><small>'+esc(x.ph)+(x.lic?' | Licence '+esc(x.lic):'')+'</small>'})+'</div>'+
  '<div class="card"><h3>Trucks</h3><div class="row2"><input id="sth" placeholder="Horse reg no."><input id="stt" placeholder="Trailer reg no."></div><button class="btn" data-a="addS" data-k="trucks">Add truck</button>'+lst('trucks',db.trucks,function(x){return '<b>'+esc(x.h)+'</b><small>Trailer: '+esc(x.tr||'-')+'</small>'})+'</div>'+
- '<div class="card"><h3>Routes &amp; price per tonne</h3><div class="row2"><input id="srf" placeholder="From"><input id="srt" placeholder="To"></div><input id="srr" type="number" inputmode="numeric" placeholder="Price per tonne (MK)" style="margin-top:8px"><button class="btn" data-a="addS" data-k="routes">Add route</button>'+lst('routes',db.routes,function(x){return '<b>'+esc(x.fr)+' to '+esc(x.to)+'</b><small>'+mk(x.rate)+' per tonne</small>'})+'</div>'+
+ '<div class="card"><h3>Routes &amp; price per tonne</h3><div class="row2"><input id="srf" placeholder="From"><input id="srt" placeholder="To"></div><div class="row2" style="margin-top:8px"><input id="srr" type="number" inputmode="numeric" placeholder="Price per tonne (MK)"><input id="srk" type="number" inputmode="numeric" placeholder="Distance km (optional)"></div><button class="btn" data-a="addS" data-k="routes">Add route</button>'+lst('routes',db.routes,function(x){return '<b>'+esc(x.fr)+' to '+esc(x.to)+'</b><small>'+mk(x.rate)+' per tonne'+(x.km?' | '+x.km+' km':'')+'</small>'})+'</div>'+
  '<div class="card"><h3>Commodities</h3><input id="scn" placeholder="e.g. Cement, Fertiliser, Maize"><button class="btn" data-a="addS" data-k="comms">Add commodity</button>'+lst('comms',db.comms,function(x){return '<b>'+esc(x.n)+'</b>'})+'</div>'}
 function render(){$('#v').innerHTML=tab==='home'?home():tab==='trips'?trips():tab==='pays'?pays():setup();
- document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t===tab?'on':''})}
-function calc(){var e=$('#ic');if(e)e.textContent=mk((parseFloat(val('tn'))||0)*(parseFloat(val('pp'))||0))}
+ document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t===tab?'on':''});calc()}
+function calc(){if(!$('#ic'))return;var sub=num('tn')*num('pp'),vat=$('#vt').checked?sub*db.set.vat/100:0,fuel=num('fl')*num('fp');
+ $('#s1').textContent=mk(sub);$('#s2').textContent=mk(vat);$('#ic').textContent=mk(sub+vat);$('#s3').textContent=mk(fuel);$('#s4').textContent=mk(sub-fuel-num('co'))}
 document.addEventListener('click',function(e){
  var b=e.target.closest('button');if(!b)return;
  if(b.dataset.t){tab=b.dataset.t;render();window.scrollTo(0,0);return}
  var a=b.dataset.a,i=b.dataset.i,k=b.dataset.k;
- if(a==='addT'){var ton=parseFloat(val('tn')),rate=parseFloat(val('pp'));
-  if(!val('c')||!(ton>0)||!(rate>0)){alert('Enter the customer, tonnage and price per tonne.');return}
-  var tk=find(db.trucks,val('tk')),dr=find(db.drivers,val('dr')),rt=find(db.routes,val('rt')),cm=find(db.comms,val('cm')),inc=ton*rate;
-  var t={id:uid(),d:val('d')||today(),cust:val('c'),tk:tk?tk.h+(tk.tr?' / '+tk.tr:''):'',dr:dr?dr.n:'',fr:rt?rt.fr:'',to:rt?rt.to:'',cg:cm?cm.n:'',ton:ton,rate:rate,inc:inc,cost:parseFloat(val('co'))||0};
-  db.trips.push(t);var pn=parseFloat(val('pn'))||0;if(pn>0)db.pays.push({id:uid(),t:t.id,d:t.d,a:Math.min(pn,inc)});
-  save();render()}
+ if(a==='tf'){showForm=!showForm;render()}
+ else if(a==='inv'){$('#inv').value='INV-'+('000'+(db.set.inv+1)).slice(-4)}
+ else if(a==='addT'){var ton=num('tn'),rate=num('pp'),c=find(db.custs,val('c'));
+  if(!c||!(ton>0)||!(rate>0)){alert('Choose a customer and enter tonnage and price per tonne.');return}
+  var tk=find(db.trucks,val('tk')),dr=find(db.drivers,val('dr')),rt=find(db.routes,val('rt')),cm=find(db.comms,val('cm'));
+  var sub=ton*rate,vat=$('#vt').checked?sub*db.set.vat/100:0,fl=num('fl'),fp=num('fp'),fuel=fl*fp,inv=val('inv');
+  var t={id:uid(),d:val('d')||today(),inv:inv,cust:c.n,tk:tk?tk.h+(tk.tr?' / '+tk.tr:''):'',dr:dr?dr.n:'',fr:rt?rt.fr:'',to:rt?rt.to:'',cg:cm?cm.n:'',ton:ton,rate:rate,sub:sub,vat:vat,inc:sub+vat,fl:fl,fp:fp,fuel:fuel,cost:fuel+num('co')};
+  var m=/^INV-(\d+)$/.exec(inv);if(m&&parseInt(m[1],10)>db.set.inv)db.set.inv=parseInt(m[1],10);
+  db.trips.push(t);var pn=num('pn');if(pn>0)db.pays.push({id:uid(),t:t.id,d:t.d,a:Math.min(pn,t.inc)});
+  showForm=false;save();render();window.scrollTo(0,0)}
+ else if(a==='saveR'){db.set.fuel=num('rf');db.set.cons=num('rc');db.set.vat=num('rv');save();alert('Rates saved.');render()}
  else if(a==='addS'){var o;
-  if(k==='drivers'){if(!val('sdn')){alert('Enter the driver name.');return}o={n:val('sdn'),ph:val('sdp'),lic:val('sdl')}}
+  if(k==='custs'){if(!val('scu')){alert('Enter the customer name.');return}o={n:val('scu'),ph:val('scp')}}
+  else if(k==='drivers'){if(!val('sdn')){alert('Enter the driver name.');return}o={n:val('sdn'),ph:val('sdp'),lic:val('sdl')}}
   else if(k==='trucks'){if(!val('sth')){alert('Enter the horse reg no.');return}o={h:val('sth'),tr:val('stt')}}
-  else if(k==='routes'){var r=parseFloat(val('srr'));if(!val('srf')||!val('srt')||!(r>0)){alert('Enter from, to and price per tonne.');return}o={fr:val('srf'),to:val('srt'),rate:r}}
+  else if(k==='routes'){var r=num('srr');if(!val('srf')||!val('srt')||!(r>0)){alert('Enter from, to and price per tonne.');return}o={fr:val('srf'),to:val('srt'),rate:r,km:num('srk')}}
   else{if(!val('scn')){alert('Enter the commodity.');return}o={n:val('scn')}}
   o.id=uid();db[k].push(o);save();render()}
  else if(a==='delS'){if(confirm('Delete this item?')){db[k]=db[k].filter(function(x){return x.id!==i});save();render()}}
@@ -118,10 +136,11 @@ document.addEventListener('click',function(e){
   if(n&&!/^\d{4,}$/.test(n)){alert('PIN must be 4 or more digits.');return}
   pin=n;try{localStorage.setItem('hhTpin',n)}catch(x){}render()}
 });
-document.addEventListener('input',function(e){if(e.target.id==='tn'||e.target.id==='pp')calc()});
+document.addEventListener('input',function(e){if(['tn','pp','fl','fp','co'].indexOf(e.target.id)>-1)calc()});
 document.addEventListener('change',function(e){
- if(e.target.id==='rt'){var r=find(db.routes,e.target.value);$('#pp').value=r?r.rate:'';calc();return}
- if(e.target.id!=='f')return;var r2=new FileReader();r2.onload=function(){try{var d=JSON.parse(r2.result);if(!d.trips||!d.pays)throw 0;if(confirm('Replace current records with this backup?')){for(var k in db)db[k]=d[k]||[];save();render()}}catch(x){alert('That file is not a valid backup.')}};r2.readAsText(e.target.files[0])});
+ if(e.target.id==='vt'){calc();return}
+ if(e.target.id==='rt'){var r=find(db.routes,e.target.value);$('#pp').value=r?r.rate:'';$('#fl').value=(r&&r.km&&db.set.cons)?Math.round(r.km*db.set.cons)/100:'';calc();return}
+ if(e.target.id!=='f')return;var r2=new FileReader();r2.onload=function(){try{var d=JSON.parse(r2.result);if(!d.trips||!d.pays)throw 0;if(confirm('Replace current records with this backup?')){for(var k in db){if(k==='set')db.set=Object.assign({fuel:0,cons:0,vat:17.5,inv:0},d.set||{});else db[k]=d[k]||[]}save();render()}}catch(x){alert('That file is not a valid backup.')}};r2.readAsText(e.target.files[0])});
 $('#pin').addEventListener('input',function(){if(this.value===pin){$('#lock').style.display='none';this.value=''}else if(this.value.length>=pin.length){$('#pe').textContent='Wrong PIN';this.value=''}else $('#pe').textContent=''});
 load();if(pin)$('#lock').style.display='flex';render();
 </script></body></html>
