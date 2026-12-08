@@ -42,7 +42,7 @@ input,select{width:100%;padding:10px;border:1px solid #bbb;border-radius:6px;fon
 .it{width:100%;border-collapse:collapse;table-layout:fixed}.it th,.it td{border:2px solid #000;padding:3px 6px;font-size:12px;height:27px;word-wrap:break-word}.it th{text-align:center}.it .r{text-align:right}.it .c{text-align:center}
 .tot{width:56%;margin-left:auto}.tot td.lb{font-weight:bold}
 .fo{margin-top:22px;font-size:11px;font-weight:bold;line-height:1.8}.sg{margin-top:44px;display:flex;justify-content:space-around;font-weight:bold}.sg div{border-top:2px dotted #000;padding-top:4px;width:40%;text-align:center}
-@media print{body>*:not(#pv){display:none!important}body{background:#fff!important;padding:0!important}#pv{position:static!important;background:#fff!important;overflow:visible!important}.pvbar{display:none!important}#pages{zoom:1!important}.pg{margin:0!important;box-shadow:none!important;width:auto!important;padding:0!important;page-break-after:always}.pg:last-child{page-break-after:auto}@page{size:A4;margin:12mm}}
+@media print{body>*:not(#pv){display:none!important}body{background:#fff!important;padding:0!important}#pv{position:static!important;background:#fff!important;overflow:visible!important}.pvbar{display:none!important}#pages{zoom:1!important}.pg{margin:0!important;box-shadow:none!important;width:auto!important;padding:0!important;page-break-after:always}.pg:last-child{page-break-after:auto}.it tr{page-break-inside:avoid}@page{size:A4;margin:12mm}}
 #login{position:fixed;inset:0;background:#3a3a3a;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;z-index:10;padding:20px}#login input{width:100%;max-width:300px;font-size:16px}
 textarea{width:100%;padding:10px;border:1px solid #bbb;border-radius:6px;font-size:13px;font-family:monospace}
 </style></head><body>
@@ -54,14 +54,32 @@ textarea{width:100%;padding:10px;border:1px solid #bbb;border-radius:6px;font-si
 <nav><button data-t="home">Home</button><button data-t="trips">Trips</button><button data-t="invs">Invoices</button><button data-t="pays">Payments</button><button data-t="setup">Setup</button></nav>
 <script>
 var COLLS=['trips','pays','drivers','trucks','routes','comms','custs','invs'],CLOUD={on:false,last:{},lastSet:null,F:null,fs:null,Z:null,auth:null,user:null,unsubs:[]},BAKED={apiKey:"AIzaSyAgWavS79aoJNUuvCoA7omvPVI4xdSZQXc",authDomain:"hhtransport-63c7f.firebaseapp.com",projectId:"hhtransport-63c7f",storageBucket:"hhtransport-63c7f.firebasestorage.app",messagingSenderId:"495236583741",appId:"1:495236583741:web:68655cbabe733cc91f7554"};
-var db={trips:[],pays:[],drivers:[],trucks:[],routes:[],comms:[],custs:[],invs:[],set:{fuel:0,cons:0,vat:17.5,inv:0}},pin='',tab='home',showForm=false,editId=null,iv=null,pv={inv:null,n:1,lab:true},$=function(s){return document.querySelector(s)};
-function load(){try{var d=JSON.parse(localStorage.getItem('hhT')||'null');if(d&&d.trips){for(var k in db){if(k==='set'){if(d.set)db.set=Object.assign(db.set,d.set)}else if(d[k])db[k]=d[k]}}}catch(e){}try{pin=localStorage.getItem('hhTpin')||''}catch(e){}db.invs.forEach(function(v){if(!v.lines){var ts=(v.trips||[]).map(function(id){return find(db.trips,id)}).filter(Boolean);v.lines=ts.map(lineOf);v.vat=ts.some(function(t){return t.vat>0});delete v.trips}})}
+var db={trips:[],pays:[],drivers:[],trucks:[],routes:[],comms:[],custs:[],invs:[],set:{fuel:0,cons:0,vat:17.5,inv:0}},pin='',tab='home',showForm=false,editId=null,iv=null,pv={inv:null,n:1,lab:true,st:null},tripF='',$=function(s){return document.querySelector(s)};
+function load(){try{var d=JSON.parse(localStorage.getItem('hhT')||'null');if(d&&d.trips){for(var k in db){if(k==='set'){if(d.set)db.set=Object.assign(db.set,d.set)}else if(d[k])db[k]=d[k]}}}catch(e){}try{pin=localStorage.getItem('hhTpin')||''}catch(e){}db.invs.forEach(function(v){if(!v.lines){var ts=(v.trips||[]).map(function(id){return find(db.trips,id)}).filter(Boolean);v.lines=ts.map(lineOf);v.vat=ts.some(function(t){return t.vat>0});delete v.trips}});db.pays.forEach(function(p){if(!p.i&&p.t){var t=find(db.trips,p.t);if(t&&t.invId)p.i=t.invId}})}
 function persist(){try{localStorage.setItem('hhT',JSON.stringify(db))}catch(e){alert('Could not save on this browser. Use Export to back up.')}}
 function save(){persist();cloudPush()}
 function mk(n){return 'MK '+Math.round(n).toLocaleString('en-US')}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function paid(id){return db.pays.filter(function(p){return p.t===id}).reduce(function(a,p){return a+p.a},0)}
-function bal(t){return t.inc-paid(t.id)}
+function ck(n){return String(n==null?'':n).trim().toLowerCase()}
+function r2(n){return Math.round(n*100)/100}
+function jn(a){return a.filter(Boolean).join(' | ')}
+function payInv(p){if(p.i)return p.i;var t=p.t&&find(db.trips,p.t);return t&&t.invId?t.invId:''}
+function payCust(p){var id=payInv(p),v=id&&find(db.invs,id);if(v)return v.cust;var t=!p.i&&p.t&&find(db.trips,p.t);return t?t.cust:(p.c||'')}
+function paidInv(id){return db.pays.filter(function(p){return payInv(p)===id}).reduce(function(a,p){return a+p.a},0)}
+function ivBal(v){return r2(ivTot(v).n-paidInv(v.id))}
+function acct(){var m={},o=[];function add(n){var k=ck(n);if(k&&!m[k]){m[k]=1;o.push(n)}}db.invs.forEach(function(v){add(v.cust)});db.trips.forEach(function(t){if(!t.invId)add(t.cust)});db.pays.forEach(function(p){add(payCust(p))});return o}
+function ledger(name){var k=ck(name),rows=[],dr=0,cr=0,bl=0;
+ db.invs.forEach(function(v){if(ck(v.cust)===k){var o=ivTot(v);rows.push({d:v.d,k:0,ref:'Invoice '+v.no,ds:v.lines.length+' trip'+(v.lines.length>1?'s':'')+(o.v?' (incl. VAT)':''),dr:o.n,cr:0})}});
+ db.trips.forEach(function(t){if(!t.invId&&ck(t.cust)===k)rows.push({d:t.d,k:0,ref:t.dn?'DN '+t.dn:'Trip',ds:(t.fr?t.fr+' to '+t.to:'Trip')+' (not yet invoiced)',dr:t.inc,cr:0})});
+ db.pays.forEach(function(p){if(ck(payCust(p))===k){var id=payInv(p),v=id&&find(db.invs,id);rows.push({d:p.d,k:1,ref:'Payment',ds:'Received'+(v?' - Invoice '+v.no:(p.no?' - Invoice '+p.no:'')),dr:0,cr:p.a})}});
+ rows.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.k-b.k});
+ rows.forEach(function(r){dr+=r.dr;cr+=r.cr;bl=dr-cr;r.b=bl});
+ return{rows:rows,dr:dr,cr:cr,bal:bl}}
+function allTrips(){var r=[];
+ db.invs.forEach(function(v){v.lines.forEach(function(l){var t=(l.tid&&find(db.trips,l.tid))||{};r.push({d:l.d||v.d,cust:v.cust,inv:v.no,dn:l.dn||'',grn:l.grn||'',w:parseFloat(l.w)||0,a:parseFloat(l.a)||0,fr:t.fr||'',to:t.to||'',tk:l.tk||t.tk||'',dr:l.dr||t.dr||'',cg:l.cg||t.cg||'',leg:0})})});
+ db.trips.forEach(function(t){if(!t.invId)r.push({id:t.id,d:t.d,cust:t.cust,inv:'',dn:t.dn||'',grn:t.grn||'',w:t.ton||0,a:sb(t),fr:t.fr||'',to:t.to||'',tk:t.tk||'',dr:t.dr||'',cg:t.cg||'',leg:1})});
+ return r}
+
 function sb(t){return t.sub!=null?t.sub:t.inc}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function find(l,id){return l.filter(function(x){return x.id===id})[0]}
@@ -76,15 +94,15 @@ function nextNo(){return pad4(db.set.inv+1)}
 function fdz(s){return s?fd(s):''}
 function kt(a){var k=Math.floor(a+1e-9),c=Math.round((a-k)*100);if(c>=100){k++;c=0}return[k.toLocaleString('en-US'),('0'+c).slice(-2)]}
 function ivTot(v){var g=0;v.lines.forEach(function(l){g+=parseFloat(l.a)||0});var x=v.vat?g*db.set.vat/100:0;return{g:g,v:x,n:g+x}}
-function lineOf(t){return{tid:t.id,d:t.d,dn:t.dn||'',dd:t.dd||'',w:t.ton?String(t.ton):'',grn:t.grn||'',a:sb(t)}}
-function blank(){return{d:today(),dn:'',dd:'',w:'',grn:'',a:''}}
+function lineOf(t){return{tid:t.id,d:t.d,dn:t.dn||'',dd:t.dd||'',w:t.ton?String(t.ton):'',grn:t.grn||'',a:sb(t),tk:t.tk||'',dr:t.dr||'',cg:t.cg||''}}
+function blank(){return{d:today(),dn:'',dd:'',w:'',grn:'',tk:'',dr:'',cg:'',a:''}}
 function newIv(){return{id:null,cust:'',no:'',d:today(),eis:'',vat:false,lines:[blank()]}}
-function allCust(){var s={},r=[];db.custs.forEach(function(c){s[c.n.toLowerCase()]=1;r.push(c.n)});db.trips.forEach(function(t){if(t.cust&&!s[t.cust.toLowerCase()]){s[t.cust.toLowerCase()]=1;r.push(t.cust)}});return r}
+function allCust(){var s={},r=[];db.custs.forEach(function(c){s[c.n.toLowerCase()]=1;r.push(c.n)});db.invs.forEach(function(v){if(v.cust&&!s[v.cust.toLowerCase()]){s[v.cust.toLowerCase()]=1;r.push(v.cust)}});db.trips.forEach(function(t){if(t.cust&&!s[t.cust.toLowerCase()]){s[t.cust.toLowerCase()]=1;r.push(t.cust)}});return r}
 function avTrips(){return iv.cust?db.trips.filter(function(t){return !t.invId&&t.cust.toLowerCase()===iv.cust.toLowerCase()&&!iv.lines.some(function(l){return l.tid===t.id})}).sort(function(a,b){return a.d<b.d?-1:1}):[]}
 function invs(){
  var h='<button class="btn" style="margin:0 0 12px" data-a="ivf">'+(iv?'Close form':'+ New invoice')+'</button>'+(iv?ivForm():'');
  var l=db.invs.slice().sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
- h+='<div class="card"><h3>Saved invoices ('+l.length+')</h3>'+(l.length?l.map(function(v){var o=ivTot(v);return '<div class="item"><button class="x" data-a="delI" data-i="'+v.id+'">delete</button><button class="x" data-a="editI" data-i="'+v.id+'" style="color:#e8340c;font-weight:bold">edit &nbsp;</button><b>No. '+esc(v.no)+'</b> - '+esc(v.cust)+'<small>'+fd(v.d)+' | '+v.lines.length+' line(s) | EIS '+esc(v.eis||'-')+'</small><small>Net total <b>'+mk(o.n)+'</b>'+(o.v?' (incl. VAT '+mk(o.v)+')':'')+'</small><button class="btn sm" style="margin-top:6px" data-a="prI" data-i="'+v.id+'">Print / Save PDF</button></div>'}).join(''):'<div class="empty">No saved invoices yet.</div>')+'</div>';
+ h+='<div class="card"><h3>Saved invoices ('+l.length+')</h3>'+(l.length?l.map(function(v){var o=ivTot(v);return '<div class="item"><button class="x" data-a="delI" data-i="'+v.id+'">delete</button><button class="x" data-a="editI" data-i="'+v.id+'" style="color:#e8340c;font-weight:bold">edit &nbsp;</button><b>No. '+esc(v.no)+'</b> - '+esc(v.cust)+'<small>'+fd(v.d)+' | '+v.lines.length+' line(s) | EIS '+esc(v.eis||'-')+'</small><small>Net total <b>'+mk(o.n)+'</b>'+(o.v?' (incl. VAT '+mk(o.v)+')':'')+'</small><small>'+(ivBal(v)>0.005?'<span class="owe">Balance '+mk(ivBal(v))+'</span> | Paid '+mk(paidInv(v.id)):'<span class="ok">Fully paid</span>')+'</small><button class="btn sm" style="margin-top:6px" data-a="prI" data-i="'+v.id+'">Print / Save PDF</button> <button class="btn g sm" style="margin-top:6px" data-a="stm" data-i="'+esc(v.cust)+'">Customer statement</button></div>'}).join(''):'<div class="empty">No saved invoices yet.</div>')+'</div>';
  return h}
 function ivForm(){
  var av=avTrips(),lf=function(f,j,l,ty,ex){return '<input '+(ty||'')+' data-lf="'+f+'" data-j="'+j+'" value="'+esc(l[f]==null?'':l[f])+'"'+(ex||'')+'>'};
@@ -92,10 +110,12 @@ function ivForm(){
  '<label>Customer (type a name or choose)</label><input id="vc" list="cl2" value="'+esc(iv.cust)+'" placeholder="Customer name"><datalist id="cl2">'+allCust().map(function(n){return '<option value="'+esc(n)+'">'}).join('')+'</datalist>'+
  '<div class="row2"><div><label>Document no.</label><div class="pay" style="margin:0"><input id="vn" value="'+esc(iv.no)+'" placeholder="0128"><button class="btn g sm" data-a="vauto">Auto</button></div></div><div><label>Invoice date</label><input type="date" id="vd" value="'+iv.d+'"></div></div>'+
  '<label>EIS number</label><input id="ve" value="'+esc(iv.eis)+'" placeholder="EIS number">'+
- '<label>Invoice lines</label>'+iv.lines.map(function(l,j){return '<div class="item"><button class="x" data-a="rl" data-j="'+j+'">remove</button><b>Line '+(j+1)+'</b>'+(l.tid?' <small style="display:inline">(from a trip)</small>':'')+
+ '<datalist id="tkl">'+db.trucks.map(function(x){return '<option value="'+esc(x.h+(x.tr?' / '+x.tr:''))+'">'}).join('')+'</datalist><datalist id="cgl">'+db.comms.map(function(x){return '<option value="'+esc(x.n)+'">'}).join('')+'</datalist><datalist id="drl">'+db.drivers.map(function(x){return '<option value="'+esc(x.n)+'">'}).join('')+'</datalist>'+
+  '<label>Invoice lines</label>'+iv.lines.map(function(l,j){return '<div class="item"><button class="x" data-a="rl" data-j="'+j+'">remove</button><b>Line '+(j+1)+'</b>'+(l.tid?' <small style="display:inline">(from a trip)</small>':'')+
   '<div class="row2"><div><label>Date</label>'+lf('d',j,l,'type="date"')+'</div><div><label>Delivery note</label>'+lf('dn',j,l)+'</div></div>'+
   '<div class="row2"><div><label>Delivery date</label>'+lf('dd',j,l,'type="date"')+'</div><div><label>Weight (tonnes)</label>'+lf('w',j,l,'inputmode="decimal"')+'</div></div>'+
-  '<div class="row2"><div><label>GRN</label>'+lf('grn',j,l)+'</div><div><label>Amount (MK)</label>'+lf('a',j,l,'type="number" inputmode="decimal" step="any"')+'</div></div></div>'}).join('')+
+  '<div class="row2"><div><label>Truck reg</label>'+lf('tk',j,l,'list="tkl"')+'</div><div><label>Driver</label>'+lf('dr',j,l,'list="drl"')+'</div></div>'+
+   '<label>Commodity</label>'+lf('cg',j,l,'list="cgl"')+'<div class="row2"><div><label>GRN</label>'+lf('grn',j,l)+'</div><div><label>Amount (MK)</label>'+lf('a',j,l,'type="number" inputmode="decimal" step="any"')+'</div></div></div>'}).join('')+
  '<button class="btn g sm" style="width:100%;margin-top:10px" data-a="vl">+ Add line</button>'+
  (av.length?'<div class="tip" style="margin-top:12px"><b>Trips for '+esc(iv.cust)+' not yet invoiced</b>'+av.map(function(t){return '<div class="pay" style="align-items:center"><span style="flex:1;font-size:13px">'+fd(t.d)+' | '+esc(t.fr)+' to '+esc(t.to)+' | <b>'+mk(sb(t))+'</b></span><button class="btn sm" data-a="at" data-i="'+t.id+'">Add</button></div>'}).join('')+'<button class="btn g sm" style="width:100%;margin-top:8px" data-a="atall">Add all these trips</button></div>':'')+
  '<label class="chk"><input type="checkbox" id="ivv"'+(iv.vat?' checked':'')+'> Add VAT ('+db.set.vat+'%)</label>'+
@@ -104,9 +124,9 @@ function ivForm(){
 function capI(){if(!$('#vn'))return;iv.no=val('vn');iv.d=val('vd')||today();iv.eis=val('ve');iv.cust=val('vc');iv.vat=$('#ivv').checked;document.querySelectorAll('[data-lf]').forEach(function(el){iv.lines[+el.dataset.j][el.dataset.lf]=el.value})}
 function calcI(){if(!$('#vg'))return;capI();var o=ivTot(iv);$('#vg').textContent=mk(o.g);$('#vv').textContent=mk(o.v);$('#vnt').textContent=mk(o.n)}
 function unlink(t){t.invId=null;t.inv=''}
-function openPV(v){pv.inv=v;var m=$('#pv');m.style.display='block';m.scrollTop=0;
+function openPV(v){pv.inv=v;pv.st=null;var m=$('#pv');m.style.display='block';m.scrollTop=0;
  m.innerHTML='<div class="pvbar"><b>Print invoice</b><label>Copies <input id="pcn" type="number" min="1" max="20" value="'+pv.n+'"></label><label><input type="checkbox" id="plb"'+(pv.lab?' checked':'')+'> Label copies</label><button class="btn sm" data-a="doPrint">Print / Save PDF</button><button class="btn g sm" data-a="closePV">Close</button></div><div id="pages"></div>';pages()}
-function pages(){var v=pv.inv;if(!v)return;var nm=['ORIGINAL','DUPLICATE','TRIPLICATE'],h='';for(var k=0;k<pv.n;k++)h+=pgHtml(v,pv.lab?(nm[k]||'COPY '+(k+1)):'');$('#pages').innerHTML=h;$('#pages').style.zoom=Math.min(1,(window.innerWidth-16)/830)}
+function pages(){if(pv.st){$('#pages').innerHTML=stHtml(pv.st);$('#pages').style.zoom=Math.min(1,(window.innerWidth-16)/830);return}var v=pv.inv;if(!v)return;var nm=['ORIGINAL','DUPLICATE','TRIPLICATE'],h='';for(var k=0;k<pv.n;k++)h+=pgHtml(v,pv.lab?(nm[k]||'COPY '+(k+1)):'');$('#pages').innerHTML=h;$('#pages').style.zoom=Math.min(1,(window.innerWidth-16)/830)}
 function pgHtml(v,label){
  var rows=v.lines,o=ivTot(v),b='',logo=document.querySelector('header img').src;
  rows.forEach(function(l){var am=parseFloat(l.a)||0,a=am?kt(am):['',''],w=l.w===''||l.w==null?'':(isNaN(l.w)?esc(l.w):l.w+' t');b+='<tr><td>'+fdz(l.d)+'</td><td>'+esc(l.dn||'')+'</td><td>'+fdz(l.dd)+'</td><td>'+w+'</td><td>'+esc(l.grn||'')+'</td><td class="r">'+a[0]+'</td><td class="c">'+a[1]+'</td></tr>'});
@@ -118,63 +138,112 @@ function pgHtml(v,label){
  '<table class="it"><colgroup><col style="width:12%"><col style="width:17%"><col style="width:14%"><col style="width:11%"><col style="width:14%"><col style="width:20%"><col style="width:12%"></colgroup><tr><th rowspan="2">DATE</th><th rowspan="2">DELIVERY NOTE</th><th rowspan="2">DELIVERY DATE</th><th rowspan="2">WEIGHT</th><th rowspan="2">GRN</th><th colspan="2">AMOUNT</th></tr><tr><th>K</th><th>t</th></tr>'+b+'</table>'+
  '<table class="it tot"><colgroup><col style="width:43%"><col style="width:36%"><col style="width:21%"></colgroup><tr><td class="lb">GROSS AMOUNT</td><td class="r">'+g[0]+'</td><td class="c">'+g[1]+'</td></tr><tr><td class="lb">VAT '+db.set.vat+'%</td><td class="r">'+x[0]+'</td><td class="c">'+x[1]+'</td></tr><tr><td class="lb">NET TOTAL</td><td class="r">'+n[0]+'</td><td class="c">'+n[1]+'</td></tr></table>'+
  '<div class="fo">1.) NO CLAIM WILL BE ENTERTAINED AFTER THE DELIVERY OF GOODS<br>2.) GOODS RECEIVED IN GOOD ORDER</div><div class="sg"><div>ACKNOWLEDGED &amp; SIGNED</div><div>NAME OF THE SIGNATORY</div></div></div>'}
+function openST(n){pv.st=n;pv.inv=null;var m=$('#pv');m.style.display='block';m.scrollTop=0;m.innerHTML='<div class="pvbar"><b>Statement - '+esc(n)+'</b><button class="btn sm" data-a="doPrint">Print / Save PDF</button><button class="btn g sm" data-a="closePV">Close</button></div><div id="pages"></div>';pages()}
+function m2(n){var k=kt(Math.abs(n));return (n<0?'-':'')+k[0]+'.'+k[1]}
+function stHtml(n){var X=ledger(n),logo=document.querySelector('header img').src,b='',ob='';
+ X.rows.forEach(function(r){b+='<tr><td>'+fdz(r.d)+'</td><td>'+esc(r.ref)+'</td><td>'+esc(r.ds)+'</td><td class="r">'+(r.dr?m2(r.dr):'')+'</td><td class="r">'+(r.cr?m2(r.cr):'')+'</td><td class="r">'+m2(r.b)+'</td></tr>'});
+ if(!X.rows.length)b='<tr><td colspan="6" class="c">No transactions yet</td></tr>';
+ db.invs.filter(function(v){return ck(v.cust)===ck(n)&&ivBal(v)>0.005}).sort(function(a,c){return a.d<c.d?-1:1}).forEach(function(v){ob+='<tr><td>'+esc(v.no)+'</td><td>'+fdz(v.d)+'</td><td class="r">'+m2(ivTot(v).n)+'</td><td class="r">'+m2(paidInv(v.id))+'</td><td class="r">'+m2(ivBal(v))+'</td></tr>'});
+ return '<div class="pg"><div class="ph"><div class="pl"><img src="'+logo+'" alt=""></div><div class="pc"><div class="pt">H &amp; H HARDWARE</div><div class="ps">STATEMENT OF ACCOUNT</div><div class="ps">TRANSPORT</div></div>'+
+ '<div class="pr"><div>Phone : 0992 829 030</div><div>0999 321 923</div><div>Email:handhgroup2004@gmail.com</div><div>P.O BOX 51010, LIMBE</div><div><b>Statement date:</b> '+fdz(today())+'</div></div></div>'+
+ '<div class="to">Account: '+esc(n)+'</div>'+
+ '<table class="it"><colgroup><col style="width:12%"><col style="width:16%"><col style="width:28%"><col style="width:15%"><col style="width:15%"><col style="width:14%"></colgroup><thead><tr><th>DATE</th><th>REFERENCE</th><th>DETAILS</th><th>DEBIT (MK)</th><th>CREDIT (MK)</th><th>BALANCE (MK)</th></tr></thead><tbody>'+b+'</tbody></table>'+
+ '<table class="it tot" style="margin-top:14px"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tr><td class="lb">TOTAL INVOICED</td><td class="r">'+m2(X.dr)+'</td></tr><tr><td class="lb">TOTAL PAID</td><td class="r">'+m2(X.cr)+'</td></tr><tr><td class="lb">BALANCE DUE (MK)</td><td class="r"><b>'+m2(X.bal)+'</b></td></tr></table>'+
+ (ob?'<div class="to" style="margin-top:18px">Unpaid invoices</div><table class="it"><colgroup><col style="width:18%"><col style="width:18%"><col style="width:22%"><col style="width:21%"><col style="width:21%"></colgroup><thead><tr><th>INVOICE NO.</th><th>DATE</th><th>TOTAL (MK)</th><th>PAID (MK)</th><th>BALANCE (MK)</th></tr></thead><tbody>'+ob+'</tbody></table>':'')+
+ '<div class="fo">Please settle the balance due. Payments received after the statement date are not shown.</div></div>'}
 function home(){
- var inc=0,sub=0,cost=0,fuel=0,col=0;db.trips.forEach(function(t){inc+=t.inc;sub+=sb(t);cost+=t.cost;fuel+=t.fuel||0});db.pays.forEach(function(p){col+=p.a});
- var owed={};db.trips.forEach(function(t){var b=bal(t);if(b>0)owed[t.cust]=(owed[t.cust]||0)+b});
- var names=Object.keys(owed).sort(function(a,b){return owed[b]-owed[a]});
- return '<div class="grid"><div class="stat"><small>Trips</small><b>'+db.trips.length+'</b></div><div class="stat"><small>Total billed (incl. VAT)</small><b>'+mk(inc)+'</b></div><div class="stat"><small>Collected</small><b class="ok">'+mk(col)+'</b></div><div class="stat"><small>Customers owe you</small><b class="owe">'+mk(inc-col)+'</b></div></div>'+
- '<div class="card" style="margin-top:12px"><small style="color:#666">Profit (before VAT, after trip costs)</small><b style="display:block;font-size:18px">'+mk(sub-cost)+'</b><small style="color:#666">Fuel spent: '+mk(fuel)+' | VAT charged: '+mk(inc-sub)+'</small></div>'+
- '<div class="card"><h3>Who owes you</h3>'+(names.length?names.map(function(n){return '<div class="item">'+esc(n)+'<b class="owe" style="float:right">'+mk(owed[n])+'</b></div>'}).join(''):'<div class="empty">Nobody owes you. Add trips to get started.</div>')+'</div>'+
- cloudCard()+'<div class="card"><h3>Backup &amp; security</h3><p class="empty">Your records are stored only on this phone/browser. Export a backup often.</p><div class="row2"><button class="btn g sm" data-a="exp">Export backup</button><button class="btn g sm" data-a="imp">Import backup</button></div><input type="file" id="f" accept=".json" style="display:none"><button class="btn g sm" style="margin-top:8px;width:100%" data-a="pin">'+(pin?'Change / remove PIN':'Set a PIN lock')+'</button></div>'}
-function form(){
- var t=editId?find(db.trips,editId):null,e=t||{},s=db.set,need=!db.custs.length||!db.trucks.length||!db.drivers.length||!db.routes.length||!db.comms.length;
- var tl=function(x){return x.h+(x.tr?' / '+x.tr:'')};
- return '<div class="card"><h3>'+(t?'Edit trip':'Add trip')+'</h3>'+(need&&!t?'<div class="tip">Add your customers, drivers, trucks, routes and commodities in <b>Setup</b> first, then pick them here. <button class="btn sm" data-t="setup">Go to Setup</button></div>':'')+
- '<div class="row2"><div><label>Date</label><input type="date" id="d" value="'+(e.d||today())+'"></div><div><label>Invoice no. (optional)</label><div class="pay" style="margin:0"><input id="inv" placeholder="INV-0001" value="'+esc(e.inv||'')+'"><button class="btn g sm" data-a="inv">Auto</button></div></div></div>'+
- '<label>Customer</label><select id="c">'+sel(db.custs,function(x){return x.n},e.cust,function(x){return x.n===e.cust})+'</select>'+
- '<div class="row2"><div><label>Truck reg</label><select id="tk">'+sel(db.trucks,tl,e.tk,function(x){return tl(x)===e.tk})+'</select></div><div><label>Driver</label><select id="dr">'+sel(db.drivers,function(x){return x.n},e.dr,function(x){return x.n===e.dr})+'</select></div></div>'+
- '<label>Route</label><select id="rt">'+sel(db.routes,function(x){return x.fr+' to '+x.to+(x.km?' ('+x.km+' km)':'')+' - MK '+x.rate.toLocaleString('en-US')+'/t'},e.fr?e.fr+' to '+e.to:'',function(x){return x.fr===e.fr&&x.to===e.to})+'</select>'+
- '<label>Commodity</label><select id="cm">'+sel(db.comms,function(x){return x.n},e.cg,function(x){return x.n===e.cg})+'</select>'+
- '<div class="row2"><div><label>Tonnage</label><input id="tn" type="number" inputmode="decimal" step="any" value="'+(e.ton||'')+'"></div><div><label>Price per tonne (MK)</label><input id="pp" type="number" inputmode="numeric" value="'+(e.rate||'')+'"></div></div>'+
- '<div class="row2"><div><label>Delivery note no.</label><input id="dn" value="'+esc(e.dn||'')+'"></div><div><label>Delivery date</label><input type="date" id="dd" value="'+(e.dd||'')+'"></div></div><label>GRN no.</label><input id="grn" value="'+esc(e.grn||'')+'">'+'<label class="chk"><input type="checkbox" id="vt"'+(e.vat>0?' checked':'')+'> Add VAT ('+s.vat+'%) to the price</label>'+
- '<div class="row2"><div><label>Fuel used (litres)</label><input id="fl" type="number" inputmode="decimal" step="any" placeholder="0" value="'+(e.fl||'')+'"></div><div><label>Fuel price per litre (MK)</label><input id="fp" type="number" inputmode="numeric" value="'+(t?(e.fp||''):(s.fuel||''))+'"></div></div>'+
- '<div class="row2"><div><label>Other trip costs (MK)</label><input id="co" type="number" inputmode="numeric" placeholder="Allowance etc." value="'+(t?(Math.max(0,(e.cost||0)-(e.fuel||0))||''):'')+'"></div>'+(t?'<div></div>':'<div><label>Paid now (MK)</label><input id="pn" type="number" inputmode="numeric" placeholder="0"></div>')+'</div>'+
- '<div class="sum"><div><span>Price (before VAT)</span><span id="s1">MK 0</span></div><div><span>VAT</span><span id="s2">MK 0</span></div><div class="t"><span>Total to bill</span><span id="ic">MK 0</span></div><div><span>Fuel cost</span><span id="s3">MK 0</span></div><div><span>Trip profit (before VAT)</span><span id="s4">MK 0</span></div></div>'+
- (t?'<p class="empty">Payments already received stay as they are. Change them in the Payments tab.</p>':'')+
- '<button class="btn" data-a="addT">'+(t?'Save changes':'Save trip')+'</button>'+(t?'<button class="btn g" data-a="tf">Cancel</button>':'')+'</div>'}
+  var T=allTrips(),inv=0,vat=0,leg=0,col=0,tn=0,owed=[];db.invs.forEach(function(v){var o=ivTot(v);inv+=o.n;vat+=o.v});db.trips.forEach(function(t){if(!t.invId)leg+=t.inc});db.pays.forEach(function(p){col+=p.a});T.forEach(function(t){tn+=t.w});
+  acct().forEach(function(n){var X=ledger(n);if(X.bal>0.005)owed.push({n:n,b:X.bal})});owed.sort(function(a,b){return b.b-a.b});var billed=inv+leg;
+  return '<div class="grid"><div class="stat"><small>Trips</small><b>'+T.length+'</b></div><div class="stat"><small>Total billed (incl. VAT)</small><b>'+mk(billed)+'</b></div><div class="stat"><small>Collected</small><b class="ok">'+mk(col)+'</b></div><div class="stat"><small>Customers owe you</small><b class="owe">'+mk(billed-col)+'</b></div></div>'+
+  '<div class="card" style="margin-top:12px"><small style="color:#666">Invoices: '+db.invs.length+' | Tonnes hauled: '+r2(tn)+' | VAT charged: '+mk(vat)+(leg>0?' | Not yet invoiced: '+mk(leg):'')+'</small></div>'+
+  '<div class="card"><h3>Who owes you</h3>'+(owed.length?owed.map(function(x){return '<div class="item">'+esc(x.n)+'<b class="owe" style="float:right">'+mk(x.b)+'</b><br><button class="btn g sm" style="margin-top:6px" data-a="stm" data-i="'+esc(x.n)+'">Print statement</button></div>'}).join(''):'<div class="empty">Nobody owes you. Create an invoice to get started.</div>')+'</div>'+
+  cloudCard()+'<div class="card"><h3>Backup &amp; security</h3><p class="empty">Your records are stored only on this phone/browser. Export a backup often.</p><div class="row2"><button class="btn g sm" data-a="exp">Export backup</button><button class="btn g sm" data-a="imp">Import backup</button></div><input type="file" id="f" accept=".json" style="display:none"><button class="btn g sm" style="margin-top:8px;width:100%" data-a="pin">'+(pin?'Change / remove PIN':'Set a PIN lock')+'</button></div>'}
+
+
+
+
+
+
+
+function ml(k){var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p=k.split('-');return p.length>1&&M[+p[1]-1]?M[+p[1]-1]+' '+p[0]:'No date'}
 function trips(){
- var h='<button class="btn" style="margin:0 0 12px" data-a="tf">'+(showForm?'Close form':'+ Add new trip')+'</button>'+(showForm?form():'');
- var l=db.trips.slice().sort(function(a,b){return a.d<b.d?1:-1});
- h+='<div class="card"><h3>Recorded trips ('+l.length+')</h3>';
- h+=l.length?l.map(function(t){var b=bal(t);return '<div class="item"><button class="x" data-a="delT" data-i="'+t.id+'">delete</button><button class="x" data-a="editT" data-i="'+t.id+'" style="color:#e8340c;font-weight:bold">edit &nbsp;</button><b>'+esc(t.cust)+'</b> - '+mk(t.inc)+(t.vat?' <small style="display:inline">(incl. VAT '+mk(t.vat)+')</small>':'')+
-  '<small>'+fd(t.d)+(t.inv?' | Invoice '+esc(t.inv):'')+' | '+esc(t.fr)+' to '+esc(t.to)+'</small><small>'+esc(t.cg)+(t.ton?' | '+t.ton+' t @ '+mk(t.rate):'')+(t.dn?' | DN '+esc(t.dn):'')+(t.grn?' | GRN '+esc(t.grn):'')+'</small><small>'+esc(t.tk)+' / '+esc(t.dr)+'</small>'+
-  '<small>'+(t.fl?'Fuel '+t.fl+' L = '+mk(t.fuel)+' | ':'')+'Total costs '+mk(t.cost)+' | Profit '+mk(sb(t)-t.cost)+'</small><small>'+(b>0?'<span class="owe">Owes '+mk(b)+'</span>':'<span class="ok">Fully paid</span>')+'</small></div>'}).join(''):'<div class="empty">No trips recorded yet. Tap "Add new trip".</div>';
- return h+'</div>'}
+  var all=allTrips(),names=[],seen={};all.forEach(function(x){var k=ck(x.cust);if(k&&!seen[k]){seen[k]=1;names.push(x.cust)}});names.sort();
+  if(tripF&&!seen[ck(tripF)])tripF='';var f=tripF;
+  var l=all.filter(function(x){return !f||ck(x.cust)===ck(f)}).sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
+  var tn=0,am=0,ivs={},bc={},bm={},k;
+  l.forEach(function(x){tn+=x.w;am+=x.a;if(x.inv)ivs[x.inv+'|'+ck(x.cust)]=1;k=ck(x.cust)||'-';var c=bc[k]||(bc[k]={n:x.cust||'Unknown',c:0,w:0,a:0});c.c++;c.w+=x.w;c.a+=x.a;var m=(x.d||'').slice(0,7),q=bm[m]||(bm[m]={c:0,w:0,a:0});q.c++;q.w+=x.w;q.a+=x.a});
+  var h='<div class="tip">Trips update automatically from your invoices - each invoice line counts as one trip. To add or change a trip, add or edit an invoice line. <button class="btn sm" data-t="invs">Go to Invoices</button></div>'+
+  '<label style="margin-top:0">Show</label><select id="tfc"><option value="">All customers</option>'+names.map(function(n){return '<option value="'+esc(n)+'"'+(ck(n)===ck(f)?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select>'+
+  '<div class="grid" style="margin-top:12px"><div class="stat"><small>Total trips</small><b>'+l.length+'</b></div><div class="stat"><small>Tonnes hauled</small><b>'+r2(tn)+' t</b></div><div class="stat"><small>Trip value (before VAT)</small><b>'+mk(am)+'</b></div><div class="stat"><small>Invoices</small><b>'+Object.keys(ivs).length+'</b></div></div>';
+  if(!f){var cl=Object.keys(bc).map(function(x){return bc[x]}).sort(function(a,b){return b.c-a.c});
+   h+='<div class="card" style="margin-top:12px"><h3>Trips by customer</h3>'+(cl.length?cl.map(function(c){return '<div class="item"><b>'+esc(c.n)+'</b><span style="float:right"><b>'+c.c+'</b> trip'+(c.c>1?'s':'')+'</span><small>'+r2(c.w)+' t | '+mk(c.a)+'</small></div>'}).join(''):'<div class="empty">No trips yet.</div>')+'</div>'}
+  var ml2=Object.keys(bm).sort().reverse();
+  h+='<div class="card"'+(f?' style="margin-top:12px"':'')+'><h3>Trips by month</h3>'+(ml2.length?ml2.map(function(m){var q=bm[m];return '<div class="item"><b>'+ml(m)+'</b><span style="float:right"><b>'+q.c+'</b> trip'+(q.c>1?'s':'')+'</span><small>'+r2(q.w)+' t | '+mk(q.a)+'</small></div>'}).join(''):'<div class="empty">No trips yet.</div>')+'</div>';
+  var sh=l.slice(0,100);
+  h+='<div class="card"><h3>Trip list ('+l.length+')</h3>'+(sh.length?sh.map(function(x){return '<div class="item">'+(x.leg?'<button class="x" data-a="delT" data-i="'+x.id+'">delete</button>':'')+'<b>'+esc(x.cust)+'</b> - '+mk(x.a)+'<small>'+jn([fdz(x.d),x.inv?'Invoice '+esc(x.inv):'<span class="owe">Not yet invoiced</span>',x.fr?esc(x.fr)+' to '+esc(x.to):''])+'</small><small>'+jn([x.cg?esc(x.cg):'',x.w?r2(x.w)+' t':'',x.dn?'DN '+esc(x.dn):'',x.grn?'GRN '+esc(x.grn):'',x.tk?esc(x.tk):'',x.dr?esc(x.dr):''])+'</small></div>'}).join('')+(l.length>100?'<div class="empty">Showing the latest 100 of '+l.length+'. Use the customer filter to narrow down.</div>':''):'<div class="empty">No trips yet. Save an invoice and its lines appear here as trips.</div>')+'</div>';
+  return h}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function pays(){
- var o=db.trips.filter(function(t){return bal(t)>0}).sort(function(a,b){return a.d<b.d?-1:1});
- var h='<div class="card"><h3>Unpaid trips</h3>'+(o.length?o.map(function(t){return '<div class="item"><b>'+esc(t.cust)+'</b> <span class="owe" style="float:right">'+mk(bal(t))+'</span><small>'+fd(t.d)+(t.inv?' | '+esc(t.inv):'')+' | '+esc(t.fr)+' to '+esc(t.to)+' | Total '+mk(t.inc)+'</small><div class="pay"><input type="number" inputmode="numeric" placeholder="Amount received" id="p'+t.id+'"><button class="btn sm" data-a="addP" data-i="'+t.id+'">Add</button></div></div>'}).join(''):'<div class="empty">No unpaid trips.</div>')+'</div>';
- h+='<div class="card"><h3>Payments received</h3>';
- var l=db.pays.slice().sort(function(a,b){return a.d<b.d?1:-1});
- h+=l.length?l.map(function(p){var t=find(db.trips,p.t);return '<div class="item"><button class="x" data-a="delP" data-i="'+p.id+'">delete</button><b class="ok">'+mk(p.a)+'</b> from '+esc(t?t.cust:'?')+'<small>'+fd(p.d)+(t?' | trip of '+fd(t.d):'')+'</small></div>'}).join(''):'<div class="empty">No payments yet.</div>';
- return h+'</div>'}
+  var names=acct().map(function(n){return{n:n,X:ledger(n)}}).sort(function(a,b){return b.X.bal-a.X.bal});
+  var h='<div class="card"><h3>Customer statements</h3>'+(names.length?names.map(function(x){var b=x.X.bal;return '<div class="item"><b>'+esc(x.n)+'</b><span class="'+(b>0.005?'owe':'ok')+'" style="float:right">'+(b>0.005?mk(b):(b<-0.005?'Credit '+mk(-b):'Settled'))+'</span><small>Invoiced '+mk(x.X.dr)+' | Paid '+mk(x.X.cr)+'</small><button class="btn sm" style="margin-top:6px" data-a="stm" data-i="'+esc(x.n)+'">Print statement</button></div>'}).join(''):'<div class="empty">No customers with invoices yet.</div>')+'</div>';
+  var o=db.invs.filter(function(v){return ivBal(v)>0.005}).sort(function(a,b){return a.d<b.d?-1:1});
+  h+='<div class="card"><h3>Unpaid invoices</h3>'+(o.length?o.map(function(v){var pd=paidInv(v.id);return '<div class="item"><b>'+esc(v.cust)+'</b> <span class="owe" style="float:right">'+mk(ivBal(v))+'</span><small>Invoice '+esc(v.no)+' | '+fd(v.d)+' | Total '+mk(ivTot(v).n)+(pd>0?' | Paid '+mk(pd):'')+'</small><div class="pay"><input type="number" inputmode="decimal" step="any" placeholder="Amount received" id="p'+v.id+'"><input type="date" id="pd'+v.id+'" value="'+today()+'"><button class="btn sm" data-a="addP" data-i="'+v.id+'">Add</button></div></div>'}).join(''):'<div class="empty">All invoices are paid.</div>')+'</div>';
+  h+='<div class="card"><h3>Payments received</h3>';
+  var l=db.pays.slice().sort(function(a,b){return a.d<b.d?1:-1});
+  h+=l.length?l.map(function(p){var id=payInv(p),v=id&&find(db.invs,id);return '<div class="item"><button class="x" data-a="delP" data-i="'+p.id+'">delete</button><b class="ok">'+mk(p.a)+'</b> from '+esc(payCust(p)||'?')+'<small>'+fd(p.d)+' | '+(v?'Invoice '+esc(v.no):(p.no?'Invoice '+esc(p.no)+' (deleted)':'Not linked to an invoice'))+'</small></div>'}).join(''):'<div class="empty">No payments yet.</div>';
+  return h+'</div>'}
+
+
+
+
+
+
 function lst(k,l,f){return l.length?l.map(function(x){return '<div class="item"><button class="x" data-a="delS" data-k="'+k+'" data-i="'+x.id+'">delete</button>'+f(x)+'</div>'}).join(''):'<div class="empty">None added yet.</div>'}
 function setup(){var s=db.set;
- return '<div class="tip">Add your details once here. They then appear as dropdowns when you record a trip. Deleting an item here does not change old trips.</div>'+
- '<div class="card"><h3>Base rates (can be changed any time)</h3><label>Fuel price per litre (MK)</label><input id="rf" type="number" inputmode="numeric" value="'+(s.fuel||'')+'"><label>Fuel consumption (litres per 100 km)</label><input id="rc" type="number" inputmode="decimal" step="any" value="'+(s.cons||'')+'"><label>VAT rate (%)</label><input id="rv" type="number" inputmode="decimal" step="any" value="'+s.vat+'"><label>Last invoice number used (next invoice will be one more)</label><input id="ri" type="number" inputmode="numeric" value="'+(s.inv||'')+'"><button class="btn" data-a="saveR">Save rates</button><p class="empty">On a trip, litres fill in automatically from the route km and consumption. You can still change litres and fuel price on each trip.</p></div>'+
- '<div class="card"><h3>Customers</h3><input id="scu" placeholder="Customer name"><input id="scp" placeholder="Phone (optional)" inputmode="tel" style="margin-top:8px"><button class="btn" data-a="addS" data-k="custs">Add customer</button>'+lst('custs',db.custs,function(x){return '<b>'+esc(x.n)+'</b>'+(x.ph?'<small>'+esc(x.ph)+'</small>':'')})+'</div>'+
- '<div class="card"><h3>Drivers</h3><input id="sdn" placeholder="Driver name"><div class="row2" style="margin-top:8px"><input id="sdp" placeholder="Phone" inputmode="tel"><input id="sdl" placeholder="Licence no."></div><button class="btn" data-a="addS" data-k="drivers">Add driver</button>'+lst('drivers',db.drivers,function(x){return '<b>'+esc(x.n)+'</b><small>'+esc(x.ph)+(x.lic?' | Licence '+esc(x.lic):'')+'</small>'})+'</div>'+
- '<div class="card"><h3>Trucks</h3><div class="row2"><input id="sth" placeholder="Horse reg no."><input id="stt" placeholder="Trailer reg no."></div><button class="btn" data-a="addS" data-k="trucks">Add truck</button>'+lst('trucks',db.trucks,function(x){return '<b>'+esc(x.h)+'</b><small>Trailer: '+esc(x.tr||'-')+'</small>'})+'</div>'+
- '<div class="card"><h3>Routes &amp; price per tonne</h3><div class="row2"><input id="srf" placeholder="From"><input id="srt" placeholder="To"></div><div class="row2" style="margin-top:8px"><input id="srr" type="number" inputmode="numeric" placeholder="Price per tonne (MK)"><input id="srk" type="number" inputmode="numeric" placeholder="Distance km (optional)"></div><button class="btn" data-a="addS" data-k="routes">Add route</button>'+lst('routes',db.routes,function(x){return '<b>'+esc(x.fr)+' to '+esc(x.to)+'</b><small>'+mk(x.rate)+' per tonne'+(x.km?' | '+x.km+' km':'')+'</small>'})+'</div>'+
- '<div class="card"><h3>Commodities</h3><input id="scn" placeholder="e.g. Cement, Fertiliser, Maize"><button class="btn" data-a="addS" data-k="comms">Add commodity</button>'+lst('comms',db.comms,function(x){return '<b>'+esc(x.n)+'</b>'})+'</div>'}
+  return '<div class="tip">Customers, drivers, trucks and commodities you add here show up as suggestions on invoice lines. Trips are created automatically from invoice lines.</div>'+
+  '<div class="card"><h3>Invoice settings</h3><label>VAT rate (%)</label><input id="rv" type="number" inputmode="decimal" step="any" value="'+s.vat+'"><label>Last invoice number used (next invoice will be one more)</label><input id="ri" type="number" inputmode="numeric" value="'+(s.inv||'')+'"><button class="btn" data-a="saveR">Save settings</button></div>'+
+  '<div class="card"><h3>Drivers</h3><input id="sdn" placeholder="Driver name"><div class="row2" style="margin-top:8px"><input id="sdp" placeholder="Phone" inputmode="tel"><input id="sdl" placeholder="Licence no."></div><button class="btn" data-a="addS" data-k="drivers">Add driver</button>'+lst('drivers',db.drivers,function(x){return '<b>'+esc(x.n)+'</b><small>'+esc(x.ph||'')+(x.lic?' | Licence '+esc(x.lic):'')+'</small>'})+'</div>'+
+  '<div class="card"><h3>Trucks</h3><div class="row2"><input id="sth" placeholder="Horse reg no."><input id="stt" placeholder="Trailer reg no."></div><button class="btn" data-a="addS" data-k="trucks">Add truck</button>'+lst('trucks',db.trucks,function(x){return '<b>'+esc(x.h)+'</b><small>Trailer: '+esc(x.tr||'-')+'</small>'})+'</div>'+
+  '<div class="card"><h3>Commodities</h3><input id="scn" placeholder="e.g. Cement, Fertiliser, Maize"><button class="btn" data-a="addS" data-k="comms">Add commodity</button>'+lst('comms',db.comms,function(x){return '<b>'+esc(x.n)+'</b>'})+'</div>'+
+  '<div class="card"><h3>Customers</h3><input id="scu" placeholder="Customer name"><input id="scp" placeholder="Phone (optional)" inputmode="tel" style="margin-top:8px"><button class="btn" data-a="addS" data-k="custs">Add customer</button>'+lst('custs',db.custs,function(x){return '<b>'+esc(x.n)+'</b>'+(x.ph?'<small>'+esc(x.ph)+'</small>':'')})+'</div>'}
+
+
+
+
+
+
+
 function render(){$('#v').innerHTML=tab==='home'?home():tab==='trips'?trips():tab==='pays'?pays():tab==='invs'?invs():setup();
- document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t===tab?'on':''});calc();calcI()}
-function calc(){if(!$('#ic'))return;var sub=num('tn')*num('pp'),vat=$('#vt').checked?sub*db.set.vat/100:0,fuel=num('fl')*num('fp');
- $('#s1').textContent=mk(sub);$('#s2').textContent=mk(vat);$('#ic').textContent=mk(sub+vat);$('#s3').textContent=mk(fuel);$('#s4').textContent=mk(sub-fuel-num('co'))}
+ document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t===tab?'on':''});calcI()}
+
+
 document.addEventListener('click',function(e){
  var b=e.target.closest('button');if(!b)return;
  if(b.dataset.t){tab=b.dataset.t;render();window.scrollTo(0,0);return}
  var a=b.dataset.a,i=b.dataset.i,k=b.dataset.k;
- if(a==='tf'){showForm=!showForm;editId=null;render();window.scrollTo(0,0)}
+  if(a==='stm'){openST(i)}
  else if(a==='ivf'){iv=iv?null:newIv();render()}
  else if(a==='vl'){capI();iv.lines.push(blank());render()}
  else if(a==='rl'){capI();iv.lines.splice(+b.dataset.j,1);if(!iv.lines.length)iv.lines.push(blank());render()}
@@ -197,22 +266,22 @@ document.addEventListener('click',function(e){
   var mm=/(\d+)\s*$/.exec(inv.no);if(mm&&parseInt(mm[1],10)>db.set.inv)db.set.inv=parseInt(mm[1],10);
   iv=null;save();render();window.scrollTo(0,0)}
  else if(a==='editI'){var v=find(db.invs,i);iv={id:i,cust:v.cust,no:v.no,d:v.d,eis:v.eis||'',vat:!!v.vat,lines:JSON.parse(JSON.stringify(v.lines))};render();window.scrollTo(0,0)}
- else if(a==='delI'){if(confirm('Delete this invoice? Linked trips stay and become un-invoiced.')){var v2=find(db.invs,i);v2.lines.forEach(function(l){var t=l.tid&&find(db.trips,l.tid);if(t&&t.invId===v2.id)unlink(t)});db.invs=db.invs.filter(function(x){return x.id!==i});save();render()}}
+  else if(a==='delI'){if(confirm('Delete this invoice? Its trips are removed from the Trips summary. Payments already recorded stay on the customer account.')){var v2=find(db.invs,i);v2.lines.forEach(function(l){var t=l.tid&&find(db.trips,l.tid);if(t&&t.invId===v2.id)unlink(t)});db.pays.forEach(function(p){if(payInv(p)===v2.id){p.c=v2.cust;p.no=v2.no;p.i=null;p.t=null}});db.invs=db.invs.filter(function(x){return x.id!==i});save();render()}}
  else if(a==='prI'){openPV(find(db.invs,i))}
  else if(a==='doPrint'){window.print()}
  else if(a==='closePV'){$('#pv').style.display='none'}
- else if(a==='inv'){$('#inv').value=nextNo()}
- else if(a==='addT'){var ton=num('tn'),rate=num('pp'),ed=editId?find(db.trips,editId):null,c=find(db.custs,val('c'));
-  if((!c&&!(ed&&val('c')==='__keep'))||!(ton>0)||!(rate>0)){alert('Choose a customer and enter tonnage and price per tonne.');return}
-  var tk=find(db.trucks,val('tk')),dr=find(db.drivers,val('dr')),rt=find(db.routes,val('rt')),cm=find(db.comms,val('cm'));
-  var sub=ton*rate,vat=$('#vt').checked?sub*db.set.vat/100:0,fl=num('fl'),fp=num('fp'),fuel=fl*fp,inv=val('inv');
-  var keep=function(id){return ed&&val(id)==='__keep'};
-  var f={d:val('d')||today(),inv:inv,cust:c?c.n:ed.cust,tk:keep('tk')?ed.tk:(tk?tk.h+(tk.tr?' / '+tk.tr:''):''),dr:keep('dr')?ed.dr:(dr?dr.n:''),fr:keep('rt')?ed.fr:(rt?rt.fr:''),to:keep('rt')?ed.to:(rt?rt.to:''),cg:keep('cm')?ed.cg:(cm?cm.n:''),ton:ton,rate:rate,sub:sub,vat:vat,inc:sub+vat,fl:fl,fp:fp,fuel:fuel,cost:fuel+num('co'),dn:val('dn'),dd:val('dd'),grn:val('grn')};
-  var m=/(\d+)\s*$/.exec(inv);if(m&&parseInt(m[1],10)>db.set.inv)db.set.inv=parseInt(m[1],10);
-  if(ed){Object.assign(ed,f);if(ed.invId){var iv0=find(db.invs,ed.invId);if(iv0&&iv0.cust!==ed.cust){iv0.lines.forEach(function(l){if(l.tid===ed.id)l.tid=null});unlink(ed)}else if(iv0)ed.inv=iv0.no}}else{f.id=uid();db.trips.push(f);var pn=num('pn');if(pn>0)db.pays.push({id:uid(),t:f.id,d:f.d,a:Math.min(pn,f.inc)})}
-  showForm=false;editId=null;save();render();window.scrollTo(0,0)}
- else if(a==='editT'){editId=i;showForm=true;render();window.scrollTo(0,0)}
- else if(a==='saveR'){db.set.fuel=num('rf');db.set.cons=num('rc');db.set.vat=num('rv');db.set.inv=Math.max(0,Math.round(num('ri')));save();alert('Rates saved.');render()}
+
+
+
+
+
+
+
+
+
+
+
+  else if(a==='saveR'){db.set.vat=num('rv');db.set.inv=Math.max(0,Math.round(num('ri')));save();alert('Settings saved.');render()}
  else if(a==='addS'){var o;
   if(k==='custs'){if(!val('scu')){alert('Enter the customer name.');return}o={n:val('scu'),ph:val('scp')}}
   else if(k==='drivers'){if(!val('sdn')){alert('Enter the driver name.');return}o={n:val('sdn'),ph:val('sdp'),lic:val('sdl')}}
@@ -221,11 +290,11 @@ document.addEventListener('click',function(e){
   else{if(!val('scn')){alert('Enter the commodity.');return}o={n:val('scn')}}
   o.id=uid();db[k].push(o);save();render()}
  else if(a==='delS'){if(confirm('Delete this item?')){db[k]=db[k].filter(function(x){return x.id!==i});save();render()}}
- else if(a==='addP'){var f=$('#p'+i),amt=parseFloat(f.value);var t2=find(db.trips,i);
-  if(!(amt>0)){alert('Enter the amount received.');return}
-  if(amt>bal(t2)&&!confirm('This is more than the balance of '+mk(bal(t2))+'. Save anyway?'))return;
-  db.pays.push({id:uid(),t:i,d:today(),a:amt});save();render()}
- else if(a==='delT'){if(confirm('Delete this trip and its payments?')){db.trips=db.trips.filter(function(x){return x.id!==i});db.pays=db.pays.filter(function(x){return x.t!==i});db.invs.forEach(function(v){v.lines.forEach(function(l){if(l.tid===i)l.tid=null})});save();render()}}
+  else if(a==='addP'){var f=$('#p'+i),amt=parseFloat(f.value),v3=find(db.invs,i),pdt=($('#pd'+i)&&$('#pd'+i).value)||today();
+   if(!v3)return;if(!(amt>0)){alert('Enter the amount received.');return}
+   if(amt>ivBal(v3)+0.005&&!confirm('This is more than the balance of '+mk(ivBal(v3))+'. Save anyway?'))return;
+   db.pays.push({id:uid(),i:i,c:v3.cust,no:v3.no,d:pdt,a:amt});save();render()}
+  else if(a==='delT'){if(confirm('Delete this trip and its payments?')){db.trips=db.trips.filter(function(x){return x.id!==i});db.pays=db.pays.filter(function(x){return !(x.t===i&&!x.i)});save();render()}}
  else if(a==='delP'){if(confirm('Delete this payment?')){db.pays=db.pays.filter(function(x){return x.id!==i});save();render()}}
  else if(a==='login'||a==='signup'){var em=uemail(val('lu')),pw=$('#lp').value;
   if(!em||!pw){$('#lm').textContent='Enter your username and password.';return}
@@ -243,13 +312,13 @@ document.addEventListener('click',function(e){
   if(n&&!/^\d{4,}$/.test(n)){alert('PIN must be 4 or more digits.');return}
   pin=n;try{localStorage.setItem('hhTpin',n)}catch(x){}render()}
 });
-document.addEventListener('input',function(e){if(e.target.dataset&&e.target.dataset.lf){calcI();return}if(e.target.id==='pcn'){pv.n=Math.max(1,Math.min(20,parseInt(e.target.value,10)||1));pages();return}if(['tn','pp','fl','fp','co'].indexOf(e.target.id)>-1)calc()});
+document.addEventListener('input',function(e){if(e.target.dataset&&e.target.dataset.lf){calcI();return}if(e.target.id==='pcn'){pv.n=Math.max(1,Math.min(20,parseInt(e.target.value,10)||1));pages();return}});
 document.addEventListener('change',function(e){
  if(e.target.id==='vc'){capI();render();return}
  if(e.target.id==='ivv'){calcI();return}
  if(e.target.id==='plb'){pv.lab=e.target.checked;pages();return}
- if(e.target.id==='vt'){calc();return}
- if(e.target.id==='rt'){var r=find(db.routes,e.target.value);$('#pp').value=r?r.rate:'';$('#fl').value=(r&&r.km&&db.set.cons)?Math.round(r.km*db.set.cons)/100:'';calc();return}
+  if(e.target.id==='tfc'){tripF=e.target.value;render();return}
+
  if(e.target.id!=='f')return;var r2=new FileReader();r2.onload=function(){try{var d=JSON.parse(r2.result);if(!d.trips||!d.pays)throw 0;if(confirm('Replace current records with this backup?')){for(var k in db){if(k==='set')db.set=Object.assign({fuel:0,cons:0,vat:17.5,inv:0},d.set||{});else db[k]=d[k]||[]}save();render()}}catch(x){alert('That file is not a valid backup.')}};r2.readAsText(e.target.files[0])});
 $('#pin').addEventListener('input',function(){if(this.value===pin){$('#lock').style.display='none';this.value=''}else if(this.value.length>=pin.length){$('#pe').textContent='Wrong PIN';this.value=''}else $('#pe').textContent=''});
 function fbCfg(){try{var l=JSON.parse(localStorage.getItem('hhTfb')||'null');if(l)return l}catch(e){}return BAKED}
